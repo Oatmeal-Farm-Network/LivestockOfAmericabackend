@@ -2930,11 +2930,11 @@ async def cassia_checkout_webhook(request: Request):
         import stripe as _stripe
         _stripe.api_key = _STRIPE_SECRET_KEY
 
-        if _STRIPE_WEBHOOK_SECRET:
-            event = _stripe.Webhook.construct_event(payload, sig_header, _STRIPE_WEBHOOK_SECRET)
-        else:
-            # Dev-mode fallback — no signature check (never do this in production)
-            event = json.loads(payload)
+        if not _STRIPE_WEBHOOK_SECRET:
+            # Unsigned events are never accepted.
+            print("[Cassia] STRIPE_CASSIA_WEBHOOK_SECRET is not set; webhook refused")
+            return JSONResponse(status_code=503, content={"error": "Webhook not configured"})
+        event = _stripe.Webhook.construct_event(payload, sig_header, _STRIPE_WEBHOOK_SECRET)
     except Exception as e:
         print(f"[cassia_webhook] signature/parse error: {e}")
         return Response(status_code=400)

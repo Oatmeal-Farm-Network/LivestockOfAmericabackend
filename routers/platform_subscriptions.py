@@ -641,16 +641,14 @@ async def subscription_webhook(request: Request):
     import stripe
     stripe.api_key = cfg.get("StripeSecretKey") or ""
     secret = cfg.get("PlatformSubscriptionWebhookSecret") or cfg.get("StripeWebhookSecret") or ""
+    if not secret:
+        return {"received": True, "skipped": "no webhook secret configured"}
 
     payload = await request.body()
     sig = request.headers.get("stripe-signature", "")
     try:
-        if secret:
-            # Verify the signature, then read the payload as a plain dict.
-            # construct_event returns a stripe Event object, and objects in
-            # stripe-python 15 have no .get(), so the handlers below would break
-            # the moment a signing secret was configured.
-            stripe.Webhook.construct_event(payload, sig, secret)
+        # Verify signature, then parse as dict (stripe Event has no .get() in v15).
+        stripe.Webhook.construct_event(payload, sig, secret)
         event = json.loads(payload)
     except (ValueError, stripe.error.SignatureVerificationError):
         raise HTTPException(400, "Invalid webhook signature")

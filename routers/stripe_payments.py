@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import text
+from jwt_auth import get_current_user
 from database import get_db
 from routers.platform_settings import get_stripe_config
 
@@ -162,6 +163,33 @@ def create_payment_intent(cart_id: int, db: Session = Depends(get_db)):
     return {"clientSecret": intent.client_secret, "paymentIntentId": intent.id}
 
 
+
+def _me(people_id):
+    try:
+        return int(people_id)
+    except (TypeError, ValueError):
+        return None
+
+
+def on_event_team(db, event_id, me) -> bool:
+    if me is None:
+        return False
+    if event_id is not None and db.execute(text(
+            "SELECT 1 FROM OFNEvents e JOIN BusinessAccess ba ON ba.BusinessID = e.BusinessID "
+            "WHERE e.EventID = :e AND ba.PeopleID = :p AND ba.Active = 1"), {"e": event_id, "p": me}).scalar():
+        return True
+    return bool(db.execute(text("SELECT 1 FROM People WHERE PeopleID = :p AND IsOatmealTeam = 1"),
+                           {"p": me}).scalar())
+
+
+def _cart_owner(db, cart_id):
+    row = db.execute(text("SELECT EventID, PeopleID FROM OFNEventRegistrationCart WHERE CartID = :id"),
+                     {"id": cart_id}).mappings().first()
+    if not row:
+        raise HTTPException(404, "Cart not found")
+    return row
+
+
 @router.post("/api/events/cart/{cart_id}/confirm")
 def confirm_payment(cart_id: int, payload: dict, db: Session = Depends(get_db)):
     """Frontend calls this after stripe.confirmPayment returns success.
@@ -174,9 +202,12 @@ def confirm_payment(cart_id: int, payload: dict, db: Session = Depends(get_db)):
     if not cart:
         raise HTTPException(404, "Cart not found")
 
-    intent_id = payload.get("paymentIntentId") or cart["StripePaymentIntentID"]
+    intent_id = cart["StripePaymentIntentID"]
     if not intent_id:
         raise HTTPException(400, "No PaymentIntent ID")
+    client_pi = (payload or {}).get("paymentIntentId")
+    if client_pi and str(client_pi) != str(intent_id):
+        raise HTTPException(400, "PaymentIntent does not match this cart")
 
     try:
         intent = stripe.PaymentIntent.retrieve(intent_id)
@@ -191,6 +222,9 @@ def confirm_payment(cart_id: int, payload: dict, db: Session = Depends(get_db)):
     cart_status = status_map.get(intent.status, "pending_payment")
     charge_id = (intent.latest_charge if hasattr(intent, "latest_charge") else None) or None
     amount_paid = float(intent.amount_received or 0) / 100
+    expected = float(cart["Total"] or 0)
+    if cart_status == "paid" and expected > 0 and abs(amount_paid - expected) > 0.02:
+        raise HTTPException(400, "Paid amount does not match cart total")
 
     db.execute(text("""
         UPDATE OFNEventRegistrationCart
@@ -220,9 +254,11 @@ def confirm_payment(cart_id: int, payload: dict, db: Session = Depends(get_db)):
 
 
 @router.post("/api/events/cart/{cart_id}/capture")
-def capture_payment(cart_id: int, db: Session = Depends(get_db)):
-    """Organizer-triggered capture for manual-capture mode. Typically called
-    on or just before the event start date."""
+def capture_payment(cart_id: int, db: Session = Depends(get_db), people_id: str = Depends(get_current_user)):
+    """Organizer-triggered capture. Organizer team or Oatmeal staff only."""
+    owner = _cart_owner(db, cart_id)
+    if not on_event_team(db, owner["EventID"], _me(people_id)):
+        raise HTTPException(403, "Only the event's organizer can capture this payment.")
     stripe, _ = _stripe(db)
     cart = db.execute(text("""
         SELECT StripePaymentIntentID FROM OFNEventRegistrationCart WHERE CartID = :id
@@ -255,10 +291,14 @@ def capture_payment(cart_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/api/events/cart/{cart_id}/refund")
-def refund_cart(cart_id: int, payload: dict | None = None, db: Session = Depends(get_db)):
-    """Issue a full or partial refund. Enforces the refund-deadline setting
-    from OFNPlatformSettings (RefundDeadlineDays before event start)."""
+def refund_cart(cart_id: int, payload: dict | None = None, db: Session = Depends(get_db),
+                people_id: str = Depends(get_current_user)):
+    """Issue a full or partial refund."""
     payload = payload or {}
+    owner, me = _cart_owner(db, cart_id), _me(people_id)
+    if not on_event_team(db, owner["EventID"], me):
+        if me is None or owner["PeopleID"] != me or payload.get("overrideDeadline"):
+            raise HTTPException(403, "Only the buyer or the event's organizer can refund this cart.")
     stripe, cfg = _stripe(db)
 
     cart = db.execute(text("""

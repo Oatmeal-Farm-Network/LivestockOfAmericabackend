@@ -191,6 +191,7 @@ async def confirm_payment(order_id: int, payment_intent_id: str = "", db: Sessio
                     LEFT JOIN StripeAccounts sa ON oi.SellerBusinessID = sa.BusinessID
                     WHERE oi.OrderID = :oid AND oi.SellerStatus = 'confirmed'
                       AND sa.StripeConnectAccountID IS NOT NULL
+                      AND (oi.TransferStatus IS NULL OR oi.TransferStatus NOT IN ('paid', 'transferred'))
                 """),
                 {"oid": order_id},
             ).mappings().all()
@@ -265,7 +266,7 @@ async def stripe_webhook(request: Request):
         if webhook_secret:
             event = stripe.Webhook.construct_event(payload, sig, webhook_secret)
         else:
-            event = json.loads(payload)
+            return {"received": True, "skipped": "no webhook secret configured"}
     except (ValueError, stripe.error.SignatureVerificationError):
         raise HTTPException(400, "Invalid webhook signature")
 
