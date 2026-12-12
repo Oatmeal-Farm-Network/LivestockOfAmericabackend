@@ -419,7 +419,7 @@ python sync_embeddings.py
 | Long-term persistence | Google Cloud Firestore |
 | Weather data | Open-Meteo (via `requests`) |
 | Database | Azure SQL / pymssql |
-| Authentication | `python-jose` (JWT HS256 Bearer tokens) |
+| Authentication | `PyJWT` (JWT HS256 Bearer tokens) |
 | Validation | Pydantic v2 |
 | Frontend | React 19, Vite, Tailwind CSS ([frontend repo](https://github.com/Oatmeal-Farm-Network/oatmealfarmnetwork)) |
 
@@ -758,7 +758,7 @@ Return JSON with 'advisory_type' and 'confidence' (0.0-1.0).
 ```python
 # Token generation (from auth backend)
 from datetime import datetime, timedelta
-from jose import jwt
+import jwt
 
 payload = {
     "sub": "user_123",           # user_id

@@ -379,7 +379,7 @@ gcloud run deploy oatmealfarmnetwork \
 |---|---|
 | API Framework | FastAPI, Uvicorn, Starlette |
 | Database | Azure SQL Server (pymssql) |
-| Authentication | JWT HS256 (python-jose) |
+| Authentication | JWT HS256 (PyJWT) |
 | **Saige AI** | LangGraph, Google Gemini, Firestore, Redis |
 | Marketplace | Stripe, SendGrid |
 | Cloud Platform | Google Cloud (Cloud Run, Firestore, Earth Engine) |

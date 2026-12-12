@@ -2,7 +2,8 @@ print('LOADING JWT_AUTH: ' + r'F:\Oatmeal AI\OatmealFarmNetwork Repo\Backend\jwt
 print("LOADING JWT_AUTH FROM BACKEND FOLDER")
 # --- jwt_auth.py --- (JWT authentication dependency for FastAPI)
 import os
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from fastapi import HTTPException, Security, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 

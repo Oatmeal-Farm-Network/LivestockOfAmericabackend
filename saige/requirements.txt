@@ -27,7 +27,6 @@ pymssql
 requests>=2.31.0
 
 # JWT Authentication
-python-jose>=3.5.0
 
 # Redis (for checkpointing and message buffer)
 redis>=5.0.0
@@ -37,3 +36,4 @@ langgraph-checkpoint-redis>=0.3.0 # python version for venv >3.10 or <3.14
 pytest>=8.0.0
 pytest-asyncio>=0.23.0
 httpx>=0.27.0
+PyJWT>=2.15.1

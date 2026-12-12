@@ -1,7 +1,8 @@
 # --- jwt_auth.py --- (JWT authentication dependency for FastAPI)
 import os
 from dotenv import load_dotenv
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from fastapi import HTTPException, Security, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
